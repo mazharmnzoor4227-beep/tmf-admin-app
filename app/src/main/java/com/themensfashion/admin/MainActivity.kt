@@ -1,11 +1,14 @@
 package com.themensfashion.admin
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -22,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
+import com.google.firebase.messaging.FirebaseMessaging
 
 /**
  * TMF Admin — WebView wrapper around the TMF admin panel.
@@ -44,6 +48,11 @@ class MainActivity : FragmentActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var webViewLoaded = false
     private var lockCheckDone = false
+
+    // Android 13+ needs a runtime grant to DISPLAY notifications.
+    // Asked once, after the admin page loads; a denial never blocks the app.
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
     private val filePicker =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -104,6 +113,7 @@ class MainActivity : FragmentActivity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     maybeOfferBiometricLock(url)
+                    maybeRequestNotificationPermission()
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -243,14 +253,38 @@ class MainActivity : FragmentActivity() {
     }
 
     /**
-     * JS bridge for push notifications (Phase 2 / FCM).
+     * Ask once for the Android 13+ notification permission, after the
+     * admin page has loaded. Already-granted (or pre-13) devices skip
+     * silently; a denial is fine — the app keeps working, it just
+     * cannot show order notifications until the user grants it.
+     */
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (prefs.getBoolean(KEY_NOTIF_ASKED, false)) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    /**
+     * JS bridge for push notifications (FCM, wired in v1.0.2).
      * The admin web app calls TMFAdmin.getPushToken() to read this
      * device's FCM token and store it in Supabase (admin_devices).
-     * Returns "" until FCM is wired in v1.1.
+     * Returns the stored token, or "" if Firebase has not issued one
+     * yet; a background refresh keeps a rotated token fresh.
      */
     inner class PushBridge {
         @JavascriptInterface
-        fun getPushToken(): String = ""
+        fun getPushToken(): String {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (prefs.getString(KEY_FCM_TOKEN, null) != token) {
+                    prefs.edit().putString(KEY_FCM_TOKEN, token).apply()
+                }
+            }
+            return prefs.getString(KEY_FCM_TOKEN, "") ?: ""
+        }
     }
 
     companion object {
@@ -259,5 +293,7 @@ class MainActivity : FragmentActivity() {
         const val PREFS_NAME = "tmf_admin_prefs"
         const val KEY_LOCK_ENABLED = "biometric_lock_enabled"
         const val KEY_LOCK_OFFERED = "biometric_lock_offered"
+        const val KEY_FCM_TOKEN = "fcm_token"
+        const val KEY_NOTIF_ASKED = "notification_permission_asked"
     }
 }

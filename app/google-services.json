@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "189853179326",
+    "project_id": "tmf-admin-531b9",
+    "storage_bucket": "tmf-admin-531b9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:189853179326:android:79984e10de2203725dedef",
+        "android_client_info": {
+          "package_name": "com.themensfashion.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAk6wJfit7hkepBsCeXUSUfVUokTWC7xTQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
