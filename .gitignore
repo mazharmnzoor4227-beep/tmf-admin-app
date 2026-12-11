@@ -6,3 +6,4 @@ app/build/
 keystore.properties
 *.iml
 .idea/
+app/google-services.json
